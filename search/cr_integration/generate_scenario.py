@@ -68,9 +68,11 @@ from commonroad.common.file_writer import XMLFileWriter, OverwriteExistingFile
 
 
 def generate_scenario_and_planning_problem_set_from_road_points(road_vertex: List[Tuple[float, float]], 
-                                                                scenario_id: int,
                                                                 dt: float = 0.1,
-                                                                sampling_unit_m : float = 2.0, interpolate_turns_with_pts: int = 8) -> Tuple[Scenario, PlanningProblemSet]:
+                                                                sampling_unit_m: float = 2.0,
+                                                                interpolate_turns_with_pts: int = 8,
+                                                                initial_offset_m: float = 10.0, 
+                                                                goal_offset_m: float = 10.0) -> Tuple[Scenario, PlanningProblemSet]:
     """
     Generate the commonroad scenario and planning problem from the given road 
     """
@@ -84,13 +86,14 @@ def generate_scenario_and_planning_problem_set_from_road_points(road_vertex: Lis
     # Generate the scenario
     # scenario = generate_scenario(dt, lanelet_network, scenario_id)
     # Use the scenario to generate the planning problems
-    planning_problem = generate_planning_problem(scenario)
+    planning_problem = generate_planning_problem(scenario, initial_offset_m=initial_offset_m, goal_offset_m=goal_offset_m, goal_area_length=goal_offset_m)
     planning_problem_set = PlanningProblemSet([planning_problem])
 
     return scenario, planning_problem_set
 
 
-def generate_planning_problem(scenario: Scenario, initial_offset_m: float= 10, goal_offset_m: float = 10, max_duration_steps: int = 1000) -> PlanningProblem:
+def generate_planning_problem(scenario: Scenario, initial_offset_m: float= 10, goal_offset_m: float = 10, 
+                              max_duration_steps: int = 1000, goal_area_length: float = 10.0) -> PlanningProblem:
     """
     Return a PlanningProblem for a lanelet that includes initial state and goal region
 
@@ -101,7 +104,8 @@ def generate_planning_problem(scenario: Scenario, initial_offset_m: float= 10, g
     # Find the initial lanelet and place the initial state 10 meters in
     initial_state = generate_initial_state(scenario, initial_offset_m)
     # Fins the last lanelet and place the goal area 10 meters in
-    goal_region = generate_goal(scenario, initial_state,  goal_offset_m, max_duration_steps)
+    goal_region = generate_goal(scenario, initial_state,  goal_offset_m, max_duration_steps, goal_area_length=goal_area_length)
+    # Validate minimum distance ?
     return PlanningProblem(planning_problem_id, initial_state, goal_region)
 
 
@@ -145,9 +149,13 @@ def generate_initial_state(scenario: Scenario, initial_offset_m: float) -> Initi
 
     # We place the initial state at initial_offset_m meters from the start of the road
     # if the lanelet is too short we move to the next one or fail if none is there
-    while max(initial_lanelet.distance) < initial_offset_m:
+    _initial_offset_m = initial_offset_m
+    while max(initial_lanelet.distance) <= initial_offset_m:
         # Reduce the offset by the lenght of the lanelet
-        initial_offset_m = initial_offset_m - initial_lanelet.distance
+        initial_offset_m = initial_offset_m - max(initial_lanelet.distance)
+        # Check if there are other lanelets
+        assert len(initial_lanelet.successor) > 0, f"Initial offset {_initial_offset_m} is too large!"
+
         # This will fail if theres no successor
         initial_lanelet = scenario.lanelet_network.find_lanelet_by_id(initial_lanelet.successor[0])
     
@@ -196,7 +204,8 @@ def generate_initial_state(scenario: Scenario, initial_offset_m: float) -> Initi
     )
 
 
-def get_possible_goal_for_lanelet(scenario: Scenario, initial_state: InitialState, goal_offset_m: float) -> Rectangle:
+def get_possible_goal_for_lanelet(scenario: Scenario, initial_state: InitialState, goal_offset_m: float,
+                                goal_area_length: float = 10, goal_area_width: float = 3) -> Rectangle:
     """
     Return the Rectangle corresponding to the Goal Area for the given lanelet which must be goal_offset_m before the end of the lanelet
     """
@@ -229,9 +238,11 @@ def get_possible_goal_for_lanelet(scenario: Scenario, initial_state: InitialStat
         exit_lanelet = scenario.lanelet_network.find_lanelet_by_id(exit_lanelet.successor(0))
 
     # Check if the exit lanelet is long enough
+    _goal_offset_m = goal_offset_m
     while max(exit_lanelet.distance) < goal_offset_m:
         # Reduce the offset
         goal_offset_m = goal_offset_m - max(exit_lanelet.distance)
+        assert len(exit_lanelet.predecessor), f"Goal offset {_goal_offset_m} is too large!"
         # Use the predecessor
         exit_lanelet = scenario.lanelet_network.find_lanelet_by_id(exit_lanelet.predecessor[0])
     
@@ -255,20 +266,17 @@ def get_possible_goal_for_lanelet(scenario: Scenario, initial_state: InitialStat
         (goal_center.x, goal_center.y), (previous_point.x, previous_point.y)
     )
 
-    # TODO Move to configuration the size of the goal area
-    length = 10
-    width = 3
-
     # TODO This should be the lanelet boundary instead...
-    return Rectangle(length, width, np.array([goal_center.x, goal_center.y]), orientation)
+    return Rectangle(goal_area_length, goal_area_width, np.array([goal_center.x, goal_center.y]), orientation)
 
 
-def generate_goal(scenario: Scenario, initial_state: InitialState, goal_offset_m: float, max_duration_steps: int) -> GoalRegion:
+def generate_goal(scenario: Scenario, initial_state: InitialState, goal_offset_m: float, max_duration_steps: int,
+                  goal_area_length: float = 10.0) -> GoalRegion:
     """
     Return a well formed Goal State object from the rectangle. By default, AV must reach the goal area
     before the end of the scenario
     """
-    goal_area = get_possible_goal_for_lanelet(scenario, initial_state, goal_offset_m)
+    goal_area = get_possible_goal_for_lanelet(scenario, initial_state, goal_offset_m, goal_area_length=goal_area_length)
     goal_state_list = [
         CustomState(position=goal_area, time_step=Interval(0, max_duration_steps)) #, velocity= Interval(0,30))
     ]

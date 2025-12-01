@@ -263,7 +263,11 @@ def simulate(ctx, scenario_file: str, bng_vehicle_model: str):
     config_sim.visualization.save_plots = verbose
 
     # Use Base CR Simulation
-    simulation = CR_Simulation(config_sim, config_planner)
+    # simulation = CR_Simulation(config_sim, config_planner)
+
+    # Use the MacroAgent CR Simulation
+    from commonroad_extensions.scenario_execution.macro_agent_simulation import MacroAgentSimulation
+    simualtion = MacroAgentSimulation(config_sim, config_planner)
     
     # Execute the simulation and return whatever result has to be returned
     simulation, evaluation = _execute_the_simulation(simulation_output_folder, simulation)

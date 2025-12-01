@@ -29,17 +29,33 @@ class GenerationProblem(ElementwiseProblem):
         out["F"] = [diff_results]
         print(out["F"])
 
-    def _generate_scenario(self, radius_m=50, angle_deg=-30.0):
-        # Generation configurations
-        sampling_unit_m = 2.0
-        interpolate_turns_with_pts = 100
-        initial_location_coords = [0.0, 0.0]
-        initial_rotation_deg = - 90.0
+    def _generate_scenario(self, radius_m, angle_deg):
+         # Now you can store the scenario to file or execute it with CommonRoad.
+        # Probably storing to file is the safest so we can keep track of what we generate
+
+        # search folder
+        folder_containing_this_script = os.path.dirname(os.path.realpath(__file__))
+        # project level folder
+        one_above_the_folder_containing_this_script = os.path.dirname(folder_containing_this_script)
+        # the default folder where to store stuff
+        output_folder = os.path.join(one_above_the_folder_containing_this_script, "temp-generation")
+        scenario_id = datetime.today().timestamp()
+        return generate_scenario(output_folder, scenario_id, radius_m=radius_m, angle_deg=angle_deg)
+    
+
+
+def generate_scenario(output_folder, scenario_id, radius_m=50, angle_deg=-30.0, sampling_unit_m = 2.0, interpolate_turns_with_pts = 100, initial_location_coords = [0.0, 0.0], initial_rotation_deg = - 90.0, prefix_length=50.0, suffix_length=50.0):
 
         # This example shows how to generate roads made of three segments:
         # The first segment (predix) and the last one (suffix) are straight segments with fixed length
-        prefix = [{"type": "straight", "length": 50.0}]
-        suffix = [{"type": "straight", "length": 50.0}]
+
+        # Define a road as sequences of segments
+        road_segments = list()
+        
+        if prefix_length is not None:
+            prefix = {"type": "straight", "length": prefix_length}
+            road_segments.append(prefix)
+        
 
         # The central segment can be another straight or a turn
         #radius_m = 50.0
@@ -52,8 +68,11 @@ class GenerationProblem(ElementwiseProblem):
             "angle": angle_deg
         }
 
-        # Define a road as sequences of segments
-        road_segments = prefix + [central_segment] + suffix
+        road_segments.append(central_segment)
+
+        if suffix_length is not None:
+            suffix = {"type": "straight", "length": suffix_length}
+            road_segments.append(suffix)
 
         # Generate the acutal road points, ensuring points are sampled uniformly every 2.0 meters
         road_points, _ = generate_road_points(
@@ -69,23 +88,11 @@ class GenerationProblem(ElementwiseProblem):
 
         # Generate a scenario containing the roads and the planning problem (initial and final states)
         # Pseudo random ID - we need one
-
-        scenario_id = datetime.today().timestamp()
         scenario, planning_problem_set = generate_scenario_and_planning_problem_set_from_road_points(road_vertex,
                                                                                                      scenario_id,
                                                                                                      sampling_unit_m=sampling_unit_m,
                                                                                                      interpolate_turns_with_pts=interpolate_turns_with_pts)
-
-        # Now you can store the scenario to file or execute it with CommonRoad.
-        # Probably storing to file is the safest so we can keep track of what we generate
-
-        # search folder
-        folder_containing_this_script = os.path.dirname(os.path.realpath(__file__))
-        # project level folder
-        one_above_the_folder_containing_this_script = os.path.dirname(folder_containing_this_script)
-        # the default folder where to store stuff
-        output_folder = os.path.join(one_above_the_folder_containing_this_script, "temp-generation")
-
+        
         scenario_file = os.path.join(output_folder, f"scenario_{scenario_id}.xml")
         print(f"Output scenario: {scenario_file}")
         os.makedirs(output_folder, exist_ok=True)
@@ -94,11 +101,19 @@ class GenerationProblem(ElementwiseProblem):
         #scenario_file_png = os.path.join(output_folder, f"scenario_{scenario_id}.png")
         #fig = draw_scenario(scenario, planning_problem_set)
         #fig.savefig(scenario_file_png)
+        
         return scenario_file
 
 
 if __name__ == '__main__':
-    algorithm = GeneticAlgorithm(pop_size=10)
-    problem = GenerationProblem()
-    termination_criterion = MaximumGenerationTermination(10)
-    algorithm.setup(problem, termination=termination_criterion, save_history=True, verbose=True)
+    # algorithm = GeneticAlgorithm(pop_size=10)
+    # problem = GenerationProblem()
+    # termination_criterion = MaximumGenerationTermination(10)
+    # algorithm.setup(problem, termination=termination_criterion, save_history=True, verbose=True)
+    output_folder = "./temp-debug"
+    scenario_id = "test"
+    generate_scenario(output_folder, scenario_id,
+                      radius_m=50, angle_deg=-30.0,
+                      sampling_unit_m = 2.0, interpolate_turns_with_pts = 100,
+                      initial_location_coords = [0.0, 0.0], initial_rotation_deg = - 90.0,
+                      prefix_length=5.0, suffix_length=5.0)

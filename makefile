@@ -14,6 +14,7 @@ ifeq ($(UNAME),Darwin)
 SED := $(shell echo /usr/local/bin/gsed)
 endif
 
+# TODO We need to ensure unique name or find a mapping for scenarios with the same name but in different folders
 # Find all the scenarios that can be executed in the "scenarios" folder and use them to build dynamically all the make targets
 scenario_file_names := $(shell find scenarios -iname "*.xml" -exec basename {} \; | sed -e "s|.xml||g")
 
@@ -112,8 +113,7 @@ define make-animation-targets-for-scenarios
 pad-simulated-plots-$1: $(OUTPUT_FOLDER)/$1/simulated-plots/.padded
 	@echo "Done padding"
 
-$(OUTPUT_FOLDER)/$1/simulated-plots/.padded: $(OUTPUT_FOLDER)/$1/simulated-plots/.done
-$(OUTPUT_FOLDER)/$1/simulated-plots/.padded: $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.done
+$(OUTPUT_FOLDER)/$1/simulated-plots/.padded: $(OUTPUT_FOLDER)/$1/simulated-plots/.done $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.done
 	$$(eval LAST_SIMULATED_FRAME=$$(shell find $(OUTPUT_FOLDER)/$1/simulated-plots -iname "*.png" | sort | tail -1 | sed -e "s|.*_\(.*\).png|\1|")) 
 	$$(eval LAST_COSIMULATED_with_bng_FRAME=$$(shell find $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots -iname "*.png" | sort | tail -1 | sed -e "s|.*_\(.*\).png|\1|"))
 
@@ -131,8 +131,7 @@ $(OUTPUT_FOLDER)/$1/simulated-plots/.padded: $(OUTPUT_FOLDER)/$1/cosimulated_wit
 pad-cosimulated_with_bng-plots-$1: $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded
 	@echo "Done padding"
 
-$(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded: $(OUTPUT_FOLDER)/$1/simulated-plots/.done
-$(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded: $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.done
+$(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded: $(OUTPUT_FOLDER)/$1/simulated-plots/.done $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.done
 	$$(eval LAST_SIMULATED_FRAME=$$(shell find $(OUTPUT_FOLDER)/$1/simulated-plots -iname "*.png" | sort | tail -1 | sed -e "s|.*_\(.*\).png|\1|")) 
 	$$(eval LAST_COSIMULATED_with_bng_FRAME=$$(shell find $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots -iname "*.png" | sort | tail -1 | sed -e "s|.*_\(.*\).png|\1|"))
 
@@ -146,12 +145,10 @@ $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded: $(OUTPUT_FOLDER)/$1/cosi
 	
 	@touch $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded
 
-
 merge-plots-$1: $(OUTPUT_FOLDER)/$1/merged-plots/.done
 	@echo "Done Merging plots"
 	
-$(OUTPUT_FOLDER)/$1/merged-plots/.done: $(OUTPUT_FOLDER)/$1/simulated-plots/.padded
-$(OUTPUT_FOLDER)/$1/merged-plots/.done: $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded
+$(OUTPUT_FOLDER)/$1/merged-plots/.done: $(OUTPUT_FOLDER)/$1/simulated-plots/.padded $(OUTPUT_FOLDER)/$1/cosimulated_with_bng-plots/.padded
 	$$(eval MAX_FRAME=$$(shell find $(OUTPUT_FOLDER)/$1/simulated-plots -iname "*.png" | sort | tail -1 | sed -e "s|.*_\(.*\).png|\1|")) 
 	@rm -rfv $(OUTPUT_FOLDER)/$1/merged-plots
 	@mkdir -p $(OUTPUT_FOLDER)/$1/merged-plots
@@ -167,6 +164,7 @@ $(OUTPUT_FOLDER)/$1/merged-plots/.done: $(OUTPUT_FOLDER)/$1/cosimulated_with_bng
 
 
 animate-simulated-$1: $(OUTPUT_FOLDER)/$1/simulated-scenario.gif
+	@echo "Done"
 
 $(OUTPUT_FOLDER)/$1/simulated-scenario.gif: $(OUTPUT_FOLDER)/$1/simulated-plots/.done
 	@echo "Animating simulated scenario $1"
@@ -194,25 +192,20 @@ endef
 
 $(foreach scenario_id,$(scenario_file_names),$(eval $(call make-animation-targets-for-scenarios,$(scenario_id))))
 
-define make-data-analysis-targets-for-scenarios
+# define make-data-analysis-targets-for-scenarios
 
-$(OUTPUT_FOLDER)/$1/plots/overall.png $(OUTPUT_FOLDER)/$1/plots/errors.png: $(OUTPUT_FOLDER)/$1/simulated_scenario.xml
-$(OUTPUT_FOLDER)/$1/plots/overall.png $(OUTPUT_FOLDER)/$1/plots/errors.png: $(OUTPUT_FOLDER)/$1/cosimulated_scenario_with_bng.xml
-	$(PYTHON) cli.py \
-		--output-folder $(OUTPUT_FOLDER)/$1 \
-		compare \
-			--executed-scenario-folder $(OUTPUT_FOLDER)/$1
+# $(OUTPUT_FOLDER)/$1/plots/overall.png $(OUTPUT_FOLDER)/$1/plots/errors.png: $(OUTPUT_FOLDER)/$1/simulated_scenario.xml $(OUTPUT_FOLDER)/$1/cosimulated_scenario_with_bng.xml
+# 	$(PYTHON) cli.py \
+# 		--output-folder $(OUTPUT_FOLDER)/$1 \
+# 		compare \
+# 			--executed-scenario-folder $(OUTPUT_FOLDER)/$1
 
-$(OUTPUT_FOLDER)/$1/simulation_vs_cosimulation_with_bng.csv: $(OUTPUT_FOLDER)/$1/plots/overall.png
-$(OUTPUT_FOLDER)/$1/simulation_vs_cosimulation_with_bng.csv: $(OUTPUT_FOLDER)/$1/plots/errors.png
+# $(OUTPUT_FOLDER)/$1/simulation_vs_cosimulation_with_bng.csv: $(OUTPUT_FOLDER)/$1/plots/overall.png $(OUTPUT_FOLDER)/$1/plots/errors.png
+# 	@echo "Done"
 
-analyse-$1: $(OUTPUT_FOLDER)/$1/plots/overall.png
+# analyse-$1: $(OUTPUT_FOLDER)/$1/plots/overall.png $(OUTPUT_FOLDER)/$1/plots/errors.png $(OUTPUT_FOLDER)/$1/simulation_vs_cosimulation_with_bng.csv
+# 	@echo "Done"
 
-analyse-$1: $(OUTPUT_FOLDER)/$1/plots/errors.png
+# endef
 
-analyse-$1: $(OUTPUT_FOLDER)/$1/simulation_vs_cosimulation_with_bng.csv
-	@echo "Done"
-
-endef
-
-$(foreach scenario_id,$(scenario_file_names),$(eval $(call make-data-analysis-targets-for-scenarios,$(scenario_id))))
+# $(foreach scenario_id,$(scenario_file_names),$(eval $(call make-data-analysis-targets-for-scenarios,$(scenario_id))))
